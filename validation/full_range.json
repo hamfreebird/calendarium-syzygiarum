@@ -1,0 +1,101 @@
+{
+  "schema": "syzygiarum.validation.full_range.v1",
+  "generated_at_utc": "2026-12-25T22:19:20.188779+00:00",
+  "ephemeris": {
+    "label": "JPL DE440",
+    "filename": "de440.bsp",
+    "path": "de440.bsp",
+    "sha256": "a4ce9bf9b3282becc9f4b2ac3cebe03a2ae7599981aabd7265fd8482fff7c4b5",
+    "file_size": 119799808,
+    "kernel_start_tdb_jd": 2287184.5,
+    "kernel_end_tdb_jd": 2688976.5,
+    "coverage_start_tt": "1549-12-31T06:00:00 TT",
+    "coverage_end_tt": "2650-01-24T18:00:00 TT",
+    "coverage_start_tt_seconds": -14200725600.00012,
+    "coverage_end_tt_seconds": 20514059999.999718,
+    "coverage_margin_days": 0.25,
+    "skyfield_version": "1.55",
+    "jplephem_version": "2.24",
+    "source_url": "https://ssd.jpl.nasa.gov/ftp/eph/planets/bsp/de440.bsp"
+  },
+  "method": "Skyfield almanac.moon_phases (geocentric apparent ecliptic longitude difference) + find_discrete over the effective DE440 coverage; local lunar API cross-checked against the batch enumeration.",
+  "enumeration": {
+    "elapsed_seconds": 159.4,
+    "raw_phase_transition_candidates": 54424,
+    "phase_events_total": 54424,
+    "flapping_candidates_removed": 0,
+    "new_moons_total": 13606,
+    "complete_months_tested": 13605,
+    "month_number_range": [
+      -5565,
+      8039
+    ],
+    "last_new_moon_month_number_without_next_month": 8040,
+    "first_new_moon": "1550-01-27T21:25:17.505 TT",
+    "last_new_moon": "2650-01-24T06:16:41.682 TT",
+    "numbering_is_consecutive": true,
+    "all_complete_month_phase_sequences_are_new_first_full_last": true
+  },
+  "month_lengths_days": {
+    "min": 29.271864692680538,
+    "min_month": -3606,
+    "max": 29.832617999985814,
+    "max_month": -4812,
+    "mean": 29.530567367131507
+  },
+  "day_counts": {
+    "30": 13605
+  },
+  "last_day_duration_seconds": {
+    "min": 23489.109447598457,
+    "max": 71938.19519877434
+  },
+  "event_days": {
+    "new_moon": {
+      "1": 13605
+    },
+    "first_quarter": {
+      "7": 4656,
+      "8": 5998,
+      "9": 2951
+    },
+    "full_moon": {
+      "14": 1351,
+      "15": 6694,
+      "16": 5560
+    },
+    "last_quarter": {
+      "22": 5675,
+      "23": 7930
+    }
+  },
+  "full_moon_day_counts": {
+    "14": 1351,
+    "15": 6694,
+    "16": 5560
+  },
+  "batch_vs_local_api": {
+    "sample_months": 141,
+    "max_abs_boundary_difference_ms": 0.244140625,
+    "max_abs_phase_time_difference_ms": 0.244140625
+  },
+  "root_angle_residual": {
+    "sample_events": 109,
+    "max_abs_degrees": 3.942335524698137e-08,
+    "approximate_timing_equivalent_ms": 0.2793781080494743
+  },
+  "checks": {
+    "consecutive_month_numbers": true,
+    "all_four_phases_per_complete_month": true,
+    "all_day_counts_equal_ceil_month_length": true,
+    "batch_local_boundaries_agree_within_3ms": true,
+    "batch_local_phases_agree_within_3ms": true,
+    "root_residual_timing_equivalent_below_1ms": true
+  },
+  "first_and_last_month_check": {
+    "first_month": -5565,
+    "first_month_start": 2287212.3925637184,
+    "last_complete_month": 8039,
+    "last_complete_month_end": 2688975.761593541
+  }
+}

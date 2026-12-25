@@ -1,0 +1,27 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite the software and the JPL DE440 ephemeris paper."
+title: "calendarium-syzygiarum"
+version: 0.1.0
+date-released: 2026-12-26
+license: MIT
+repository-code: "https://github.com/hamfreebird/calendarium-syzygiarum"
+authors:
+  - name: hamfreebird
+preferred-citation:
+  type: article
+  title: "The JPL Planetary and Lunar Ephemerides DE440 and DE441"
+  authors:
+    - family-names: Park
+      given-names: Ryan S.
+    - family-names: Folkner
+      given-names: William M.
+    - family-names: Williams
+      given-names: James G.
+    - family-names: Boggs
+      given-names: Dale H.
+  journal: "The Astronomical Journal"
+  volume: 161
+  issue: 3
+  start: 105
+  year: 2021
+  doi: "10.3847/1538-3881/abd414"

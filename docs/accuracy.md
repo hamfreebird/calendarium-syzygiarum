@@ -27,7 +27,7 @@
 | 参考论文 | Park, Folkner, Williams & Boggs (2021), AJ 161, 105, [doi:10.3847/1538-3881/abd414](https://doi.org/10.3847/1538-3881/abd414) |
 | 文件大小 | 119,799,808 字节 |
 | SHA-256 | `a4ce9bf9b3282becc9f4b2ac3cebe03a2ae7599981aabd7265fd8482fff7c4b5` |
-| 默认下载 | <https://ssd.jpl.nasa.gov/ftp/eph/planets/bsp/de440.bsp>（可换用字节相同的镜像；始终校验大小与 SHA-256） |
+| 默认下载 | 依次尝试 <https://ssd.jpl.nasa.gov/ftp/eph/planets/bsp/de440.bsp>、JPL NAIF 镜像和已校验公共镜像；任何来源都校验大小与 SHA-256 |
 | 内核覆盖（TDB JD） | 2287184.5 – 2688976.5 |
 | 模型标称年代 | 1550–2650 |
 | 库的安全边距 | 两端各 0.25 日（6 小时），避免视位置的光行时回溯越出 SPK 段 |

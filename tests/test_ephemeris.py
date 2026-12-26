@@ -1,16 +1,23 @@
 from __future__ import annotations
 
+import hashlib
+import io
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 import pytest
 
+import syzygiarum.astronomy as astronomy
 from syzygiarum import (
     DEFAULT_EPHEMERIS_SHA256,
     DEFAULT_EPHEMERIS_SIZE,
+    EphemerisDownloadError,
     EphemerisEngine,
     EphemerisNotConfiguredError,
     EphemerisRangeError,
     Instant,
+    download_default_ephemeris,
 )
 
 
@@ -82,3 +89,95 @@ def test_custom_kernel_path_supports_explicit_label(calendar):
     month = calendar.month(0)
     for event in month.events:
         assert abs(engine.phase_residual_degrees(event)) < 1e-4
+
+
+class _FakeResponse(io.BytesIO):
+    def __init__(self, payload: bytes):
+        super().__init__(payload)
+        self.headers = {"Content-Length": str(len(payload))}
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        self.close()
+        return False
+
+
+def test_default_download_falls_back_to_verified_mirror(monkeypatch, tmp_path):
+    payload = b"tiny fake DE440 payload"
+    digest = hashlib.sha256(payload).hexdigest()
+    monkeypatch.setattr(astronomy, "DEFAULT_EPHEMERIS_SIZE", len(payload))
+    monkeypatch.setattr(astronomy, "DEFAULT_EPHEMERIS_SHA256", digest)
+    monkeypatch.delenv("SYZYGIARUM_EPHEMERIS_URL", raising=False)
+    sources = ("https://first.invalid/de440.bsp", "https://mirror.invalid/de440.bsp")
+    monkeypatch.setattr(astronomy, "DEFAULT_EPHEMERIS_URLS", sources)
+    calls: list[str] = []
+
+    def fake_urlopen(request, timeout):
+        calls.append(request.full_url)
+        if "first.invalid" in request.full_url:
+            raise urllib.error.URLError("unreachable")
+        return _FakeResponse(payload)
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    target = download_default_ephemeris(tmp_path / "de440.bsp", progress=lambda done, total: None)
+    assert target.read_bytes() == payload
+    assert calls == list(sources)
+    assert not (tmp_path / "de440.bsp.part").exists()
+
+
+def test_bad_mirror_payload_is_rejected_before_next_source(monkeypatch, tmp_path):
+    payload = b"the correct fake DE440 payload"
+    digest = hashlib.sha256(payload).hexdigest()
+    monkeypatch.setattr(astronomy, "DEFAULT_EPHEMERIS_SIZE", len(payload))
+    monkeypatch.setattr(astronomy, "DEFAULT_EPHEMERIS_SHA256", digest)
+    monkeypatch.delenv("SYZYGIARUM_EPHEMERIS_URL", raising=False)
+    sources = ("https://corrupt.invalid/de440.bsp", "https://mirror.invalid/de440.bsp")
+    monkeypatch.setattr(astronomy, "DEFAULT_EPHEMERIS_URLS", sources)
+    calls: list[str] = []
+
+    def fake_urlopen(request, timeout):
+        calls.append(request.full_url)
+        if "corrupt.invalid" in request.full_url:
+            return _FakeResponse(b"wrong bytes")
+        return _FakeResponse(payload)
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    target = download_default_ephemeris(tmp_path / "de440.bsp")
+    assert target.read_bytes() == payload
+    assert calls == list(sources)
+
+
+def test_download_reports_all_failed_sources_without_leaving_partial_file(monkeypatch, tmp_path):
+    monkeypatch.delenv("SYZYGIARUM_EPHEMERIS_URL", raising=False)
+    monkeypatch.setattr(
+        astronomy,
+        "DEFAULT_EPHEMERIS_URLS",
+        ("https://one.invalid/de440.bsp", "https://two.invalid/de440.bsp"),
+    )
+
+    def fake_urlopen(request, timeout):
+        raise urllib.error.URLError("network down")
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    target = tmp_path / "de440.bsp"
+    with pytest.raises(EphemerisDownloadError, match="one.invalid") as caught:
+        download_default_ephemeris(target)
+    assert "two.invalid" in str(caught.value)
+    assert not target.exists()
+    assert not target.with_name(target.name + ".part").exists()
+
+
+def test_explicit_download_url_does_not_fall_back(monkeypatch, tmp_path):
+    monkeypatch.setattr(astronomy, "DEFAULT_EPHEMERIS_URLS", ("https://unused.invalid/de440.bsp",))
+    calls: list[str] = []
+
+    def fake_urlopen(request, timeout):
+        calls.append(request.full_url)
+        raise urllib.error.URLError("explicit source failed")
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    with pytest.raises(EphemerisDownloadError):
+        download_default_ephemeris(tmp_path / "de440.bsp", url="https://explicit.invalid/de440.bsp")
+    assert calls == ["https://explicit.invalid/de440.bsp"]

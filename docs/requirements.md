@@ -73,4 +73,12 @@
 - 以民用午夜、当地时间或 UTC 日期作为换日边界。
 - 在没有对应覆盖星历时外推月相并冒充正式历表。
 - 自动预测未来闰秒。
-- 发布到 PyPI（本次只要求创建 GitHub 仓库并推送）。
+
+## 4. PyPI 发布追加确认（2026-12-27）
+
+- 直接发布正式 PyPI；上传前完成本地全套预检，不走 TestPyPI。
+- 首个公开版本为 `0.1.0`，GitHub 标签 `v0.1.0`。
+- DE440 不内嵌于 wheel/sdist（PyPI 单文件上限 100 MB）；首次使用自动下载，依次尝试 JPL SSD、JPL NAIF 和已校验公共镜像，始终校验固定大小与 SHA-256。
+- 后续使用 GitHub Actions + 仓库加密 secret `PYPI_API_TOKEN` 自动发布；由 GitHub Release 的 `published` 事件触发。
+- 创建 GitHub Release 并附加 wheel/sdist；本地 `.pypi_token` 保留并始终被 `.gitignore` 忽略。
+- 详细操作手册见 [RELEASING.md](../RELEASING.md)。

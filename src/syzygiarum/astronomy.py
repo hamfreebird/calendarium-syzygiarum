@@ -22,6 +22,7 @@ from skyfield.timelib import Time, Timescale
 
 from ._version import __version__
 from .errors import (
+    EphemerisDownloadError,
     EphemerisFormatError,
     EphemerisNotConfiguredError,
     EphemerisRangeError,
@@ -30,9 +31,18 @@ from .model import Instant, MoonPhase, PhaseEvent
 from .timeutil import J2000_TT_JD, format_instant
 
 DEFAULT_EPHEMERIS_FILENAME = "de440.bsp"
-DEFAULT_EPHEMERIS_URL = "https://ssd.jpl.nasa.gov/ftp/eph/planets/bsp/de440.bsp"
+#: Canonical source, an official NAIF mirror, and a hash-verified public mirror
+#: (the last was used during development when JPL was unreachable).  Every
+#: candidate must produce byte-for-byte the same DE440 kernel.
+DEFAULT_EPHEMERIS_URLS = (
+    "https://ssd.jpl.nasa.gov/ftp/eph/planets/bsp/de440.bsp",
+    "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/planets/de440.bsp",
+    "https://huggingface.co/datasets/phanerozoic/JPL-DE440-DE441/resolve/main/spk/de440.bsp",
+)
+DEFAULT_EPHEMERIS_URL = DEFAULT_EPHEMERIS_URLS[0]
 DEFAULT_EPHEMERIS_SHA256 = "a4ce9bf9b3282becc9f4b2ac3cebe03a2ae7599981aabd7265fd8482fff7c4b5"
 DEFAULT_EPHEMERIS_SIZE = 119_799_808
+DEFAULT_EPHEMERIS_TIMEOUT_SECONDS = 30
 EPHEMERIS_ENV_VAR = "SYZYGIARUM_EPHEMERIS"
 EPHEMERIS_URL_ENV_VAR = "SYZYGIARUM_EPHEMERIS_URL"
 
@@ -108,6 +118,34 @@ def _is_expected_de440(path: Path) -> bool:
     return path.stat().st_size == DEFAULT_EPHEMERIS_SIZE and (sha256_file(path) == DEFAULT_EPHEMERIS_SHA256)
 
 
+def _stream_verified_de440(
+    source: str,
+    temporary: Path,
+    progress: Callable[[int, int | None], None] | None,
+) -> None:
+    request = urllib.request.Request(source, headers={"User-Agent": f"calendarium-syzygiarum/{__version__}"})
+    with urllib.request.urlopen(request, timeout=DEFAULT_EPHEMERIS_TIMEOUT_SECONDS) as response:
+        total_header = response.headers.get("Content-Length")
+        total = int(total_header) if total_header and total_header.isdigit() else None
+        received = 0
+        with temporary.open("wb") as out:
+            while True:
+                block = response.read(1024 * 1024)
+                if not block:
+                    break
+                out.write(block)
+                received += len(block)
+                if progress is not None:
+                    progress(received, total)
+    size = temporary.stat().st_size
+    digest = sha256_file(temporary)
+    if size != DEFAULT_EPHEMERIS_SIZE or digest != DEFAULT_EPHEMERIS_SHA256:
+        raise EphemerisFormatError(
+            "downloaded ephemeris failed its DE440 integrity check "
+            f"(size={size}, sha256={digest}); no file was installed"
+        )
+
+
 def download_default_ephemeris(
     destination: str | os.PathLike[str] | None = None,
     *,
@@ -117,10 +155,12 @@ def download_default_ephemeris(
 ) -> Path:
     """Download, checksum and atomically install the official DE440 kernel.
 
-    The default URL is JPL's public NAIF kernel.  ``SYZYGIARUM_EPHEMERIS_URL``
-    or ``url=`` may name a mirror carrying the same DE440 file; the SHA-256
-    check is always enforced.  A missing or wrong existing file is never
-    silently overwritten unless ``force=True``.
+    With no explicit source, try the default JPL SSD URL, the official NAIF
+    mirror and then a hash-verified public mirror.  Setting
+    ``SYZYGIARUM_EPHEMERIS_URL`` or passing ``url=`` restricts the attempt to
+    that single source.  The fixed size and SHA-256 are always enforced before
+    an atomic install.  A missing or wrong existing file is never silently
+    overwritten unless ``force=True``.
     """
 
     target = Path(destination).expanduser() if destination is not None else default_ephemeris_path()
@@ -131,34 +171,29 @@ def download_default_ephemeris(
             f"{target} exists but is not the expected JPL DE440 kernel; move it aside or pass force=True"
         )
 
-    source = url or os.environ.get(EPHEMERIS_URL_ENV_VAR) or DEFAULT_EPHEMERIS_URL
+    explicit_source = url or os.environ.get(EPHEMERIS_URL_ENV_VAR)
+    sources = (explicit_source,) if explicit_source else DEFAULT_EPHEMERIS_URLS
     target.parent.mkdir(parents=True, exist_ok=True)
     temporary = target.with_name(target.name + ".part")
-    request = urllib.request.Request(source, headers={"User-Agent": f"calendarium-syzygiarum/{__version__}"})
+    failures: list[tuple[str, str]] = []
     try:
-        with urllib.request.urlopen(request, timeout=120) as response, temporary.open("wb") as out:
-            total_header = response.headers.get("Content-Length")
-            total = int(total_header) if total_header and total_header.isdigit() else None
-            received = 0
-            while True:
-                block = response.read(1024 * 1024)
-                if not block:
-                    break
-                out.write(block)
-                received += len(block)
-                if progress is not None:
-                    progress(received, total)
-        size = temporary.stat().st_size
-        digest = sha256_file(temporary)
-        if size != DEFAULT_EPHEMERIS_SIZE or digest != DEFAULT_EPHEMERIS_SHA256:
-            raise EphemerisFormatError(
-                "downloaded ephemeris failed its DE440 integrity check "
-                f"(size={size}, sha256={digest}); no file was installed"
-            )
-        os.replace(temporary, target)
+        for source in sources:
+            try:
+                _stream_verified_de440(source, temporary, progress)
+                os.replace(temporary, target)
+                return target
+            except (OSError, EphemerisFormatError) as exc:
+                failures.append((source, str(exc)))
+                temporary.unlink(missing_ok=True)
+        detail = "\n".join(f"  - {source}: {message}" for source, message in failures)
+        raise EphemerisDownloadError(
+            "could not download and verify the JPL DE440 ephemeris from any source:\n"
+            f"{detail}\n"
+            "Set SYZYGIARUM_EPHEMERIS to an existing de440.bsp, or set "
+            "SYZYGIARUM_EPHEMERIS_URL to a byte-identical mirror."
+        )
     finally:
         temporary.unlink(missing_ok=True)
-    return target
 
 
 def ensure_ephemeris(
@@ -511,7 +546,9 @@ __all__ = [
     "DEFAULT_EPHEMERIS_FILENAME",
     "DEFAULT_EPHEMERIS_SHA256",
     "DEFAULT_EPHEMERIS_SIZE",
+    "DEFAULT_EPHEMERIS_TIMEOUT_SECONDS",
     "DEFAULT_EPHEMERIS_URL",
+    "DEFAULT_EPHEMERIS_URLS",
     "EPHEMERIS_ENV_VAR",
     "EPHEMERIS_URL_ENV_VAR",
     "EphemerisEngine",

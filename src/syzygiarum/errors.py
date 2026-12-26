@@ -11,6 +11,10 @@ class EphemerisNotConfiguredError(SyzygiarumError, FileNotFoundError):
     """No usable ephemeris file is available locally."""
 
 
+class EphemerisDownloadError(SyzygiarumError, ConnectionError):
+    """Every configured DE440 download source failed."""
+
+
 class EphemerisFormatError(SyzygiarumError, ValueError):
     """The supplied file is not a usable JPL SPK ephemeris."""
 

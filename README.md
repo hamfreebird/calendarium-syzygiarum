@@ -1,12 +1,14 @@
 # calendarium-syzygiarum · 朔望历
 
+[![PyPI](https://img.shields.io/pypi/v/calendarium-syzygiarum.svg)](https://pypi.org/project/calendarium-syzygiarum/) [![Python](https://img.shields.io/pypi/pyversions/calendarium-syzygiarum.svg)](https://pypi.org/project/calendarium-syzygiarum/) [![tests](https://github.com/hamfreebird/calendarium-syzygiarum/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/hamfreebird/calendarium-syzygiarum/actions/workflows/ci.yml)
+
 用真实朔望时刻计算的**严格纯月相历** Python 库。月份从真实朔开始，日期是从朔时刻起算的连续 24 小时月龄日；不设太阳年、不置闰、不以午夜换日。
 
 > 这不是农历或阴阳历：没有节气、年份、闰月，也没有“十五必望”的规则。
 >
 > 例：`M0-D15（月龄[14,15)日；望 14.43528日）` 中望落在第 15 日，是 DE440 算出的真实月龄落在 `[14,15)` 后的结果。
 
-仓库：[hamfreebird/calendarium-syzygiarum](https://github.com/hamfreebird/calendarium-syzygiarum) · 许可证：[MIT](LICENSE)
+PyPI：[calendarium-syzygiarum](https://pypi.org/project/calendarium-syzygiarum/) · 仓库：[hamfreebird/calendarium-syzygiarum](https://github.com/hamfreebird/calendarium-syzygiarum) · 许可证：[MIT](https://github.com/hamfreebird/calendarium-syzygiarum/blob/main/LICENSE)
 
 ## 已确认的设计
 
@@ -24,25 +26,42 @@
 | 交付 | Python 库、命令行、JSON/CSV 月表、测试、GitHub Actions |
 | 包名 | 发行名 `calendarium-syzygiarum`，import 名 `syzygiarum` |
 
-详细的需求确认记录、边界口径与明确排除项见 [docs/requirements.md](docs/requirements.md)。分级精度的证据和模型误差边界见 [docs/accuracy.md](docs/accuracy.md)。
+详细的需求确认记录、边界口径与明确排除项见 [docs/requirements.md](https://github.com/hamfreebird/calendarium-syzygiarum/blob/main/docs/requirements.md)。分级精度的证据和模型误差边界见 [docs/accuracy.md](https://github.com/hamfreebird/calendarium-syzygiarum/blob/main/docs/accuracy.md)。
 
 > **精度政策的由来：** 您最初选择“DE440 全段 + 秒级”。全段验证后，用 DE441 作敏感性对照发现：1550 年窗口的相位时刻差约 0.759 秒、1590 年约 0.518 秒，超过秒级 0.5 秒阈值；1600 年约 0.471 秒、1610 年约 0.426 秒，之后到 2650 年最大约 0.110 秒。经追加确认，现采用分级精度：**`1600-01-01T00:00:00 TT` 起对外文本发布到秒，更早发布到分钟**。全区间仍可查询，核心数值始终未舍入。
 
 ## 安装
 
-需要 Python 3.11 或更新版本。
+需要 Python 3.11 或更新版本。从 PyPI 安装：
+
+```powershell
+python -m pip install calendarium-syzygiarum
+```
+
+安装包只包含库代码，不内嵌约 120 MB 的 DE440 星历（PyPI 单文件上限 100 MB）。首次使用 `LunarCalendar()` 会自动下载并校验星历；也可以在首次使用前显式预取：
+
+```powershell
+syzygiarum download
+```
+
+默认依次尝试以下来源；下载内容必须通过固定大小与 SHA-256 校验，才会被原子地安装到缓存：
+
+1. JPL Solar System Dynamics：`https://ssd.jpl.nasa.gov/ftp/eph/planets/bsp/de440.bsp`
+2. JPL NAIF：`https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/planets/de440.bsp`
+3. 已校验的公共镜像：`https://huggingface.co/datasets/phanerozoic/JPL-DE440-DE441/resolve/main/spk/de440.bsp`
+
+网络受限时可以指定其他镜像，文件字节必须相同：
+
+```powershell
+syzygiarum download --url https://example.org/mirror/de440.bsp
+```
+
+从源码安装（开发时）：
 
 ```powershell
 git clone https://github.com/hamfreebird/calendarium-syzygiarum.git
 cd calendarium-syzygiarum
 python -m pip install .
-syzygiarum download
-```
-
-`syzygiarum download` 从 JPL 下载 DE440 并进行大小和 SHA-256 校验。首次让库自动加载默认星历时也会触发同样的下载。网络受限时可用镜像，只要文件字节相同：
-
-```powershell
-syzygiarum download --url https://example.org/mirror/de440.bsp
 ```
 
 也可以使用自己已有的星历文件：
@@ -52,7 +71,7 @@ $env:SYZYGIARUM_EPHEMERIS = "D:\data\de440.bsp"
 # 或：syzygiarum --ephemeris D:\data\de440.bsp month 0
 ```
 
-本库不把约 120 MB 的 JPL 星历文件打进 Git 仓库。自动下载的校验值固定在库中（见 [docs/accuracy.md](docs/accuracy.md)）。
+本库不把 JPL 星历文件打进 Git 仓库或 PyPI 分发包。自动下载的校验值固定在库中（见 [docs/accuracy.md](https://github.com/hamfreebird/calendarium-syzygiarum/blob/main/docs/accuracy.md)）。
 
 ## Python 快速开始
 
@@ -162,7 +181,7 @@ JSON 根对象均带 `schema`、`ephemeris`（模型标签、文件名、SHA-256
 |---|---|
 | 每月第 1 日从朔开始，月龄为 0 | `Month.start == new_moon(k)`；`Month.events[0]` 为朔且月龄 0；`at(new_moon(k))` 必为 M`k`-D1 |
 | 日期区间连续覆盖 `[0, S_k)` | `Month.days()` 逐日相接，第 1 日从月首开始，最后一日到 `month.end` 为止；左右端严格左闭右开 |
-| 月长等于连续朔时差 | `Month.length_seconds = new_moon(k+1) − new_moon(k)`，`day_count = ceil(length_days)`；全部 13,605 个完整月验证见 [docs/accuracy.md](docs/accuracy.md) |
+| 月长等于连续朔时差 | `Month.length_seconds = new_moon(k+1) − new_moon(k)`，`day_count = ceil(length_days)`；全部 13,605 个完整月验证见 [docs/accuracy.md](https://github.com/hamfreebird/calendarium-syzygiarum/blob/main/docs/accuracy.md) |
 | 四相时刻与月龄一致 | 事件都是 DE440 真实根；月龄由其精确时刻减月首得到；测试同时检查视黄经残差 |
 | 下一朔与下一月第 1 日严格重合 | 每月 `end == next.start == new_moon(k+1)`；同一时刻先属于新一月的 D1 |
 
@@ -178,13 +197,19 @@ python scripts/validate_full_range.py   # 约 3 分钟，写出 validation/full_
 python scripts/validate_de441_difference.py --de441 .cache\de441_part-1.bsp .cache\de441_part-2.bsp
 ```
 
-`pytest` 覆盖时间尺度、闰秒、1972 边界、DST 缺口/歧义、分级文本精度边界、月/日边界、负月号、极端月、月长、事件归属、JSON/CSV 和命令行。GitHub Actions 在 Python 3.11–3.13 上重复测试并重新下载校验 DE440。慢速的整段 DE440 验证结果保存在 [validation/full_range.json](validation/full_range.json)，DE441 敏感性对照保存在 [validation/de441_crosscheck.json](validation/de441_crosscheck.json)；精度证据见 [docs/accuracy.md](docs/accuracy.md)。
+`pytest` 覆盖时间尺度、闰秒、1972 边界、DST 缺口/歧义、分级文本精度边界、月/日边界、负月号、极端月、月长、事件归属、JSON/CSV 和命令行。GitHub Actions 在 Python 3.11–3.13 上重复测试并重新下载校验 DE440。慢速的整段 DE440 验证结果保存在 [validation/full_range.json](https://github.com/hamfreebird/calendarium-syzygiarum/blob/main/validation/full_range.json)，DE441 敏感性对照保存在 [validation/de441_crosscheck.json](https://github.com/hamfreebird/calendarium-syzygiarum/blob/main/validation/de441_crosscheck.json)；精度证据见 [docs/accuracy.md](https://github.com/hamfreebird/calendarium-syzygiarum/blob/main/docs/accuracy.md)。
+
+## 发布与版本
+
+- 公开发行版：[PyPI · calendarium-syzygiarum](https://pypi.org/project/calendarium-syzygiarum/)；当前版本见 [CHANGELOG.md](https://github.com/hamfreebird/calendarium-syzygiarum/blob/main/CHANGELOG.md)。
+- 版本号唯一来源是 [`_version.py`](https://github.com/hamfreebird/calendarium-syzygiarum/blob/main/src/syzygiarum/_version.py)；`pyproject.toml` 从它动态读取版本。发布时同时更新 [CITATION.cff](https://github.com/hamfreebird/calendarium-syzygiarum/blob/main/CITATION.cff) 与 [CHANGELOG.md](https://github.com/hamfreebird/calendarium-syzygiarum/blob/main/CHANGELOG.md)。
+- 发布前检查、人工应急上传、GitHub Release 自动发布、PyPI 验证、失败恢复与令牌安全见 [RELEASING.md](https://github.com/hamfreebird/calendarium-syzygiarum/blob/main/RELEASING.md)。自动发布工作流为 [.github/workflows/publish.yml](https://github.com/hamfreebird/calendarium-syzygiarum/blob/main/.github/workflows/publish.yml)，由已发布的 GitHub Release 触发。
 
 ## 数据、引用与边界
 
 - 星历：NASA/JPL DE440 SPK。模型来源与引用：Park, Folkner, Williams & Boggs (2021), *The JPL Planetary and Lunar Ephemerides DE440 and DE441*, The Astronomical Journal 161, 105, <https://doi.org/10.3847/1538-3881/abd414>。
-- 下载来源：默认用 Skyfield 的 JPL SSD 路径 `https://ssd.jpl.nasa.gov/ftp/eph/planets/bsp/de440.bsp`；JPL NAIF 的同文件镜像为 `https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/planets/de440.bsp`。
+- 下载来源：默认依次尝试 JPL SSD（`https://ssd.jpl.nasa.gov/ftp/eph/planets/bsp/de440.bsp`）、JPL NAIF（`https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/planets/de440.bsp`）和一个已校验的公共镜像；所有来源都必须通过同一大小和 SHA-256 校验。也可用 `SYZYGIARUM_EPHEMERIS_URL` 或 `--url` 指定自己的镜像。
 - 计算库：Skyfield（MIT）与 jplephem。实际版本在运行时的 `cal.info` 和 JSON 导出中记录。
-- 本库原始代码和文档采用 [MIT](LICENSE)；JPL 星历数据不属于本库，不随仓库再分发。
+- 本库原始代码和文档采用 [MIT](https://github.com/hamfreebird/calendarium-syzygiarum/blob/main/LICENSE)；JPL 星历数据不属于本库，不随仓库再分发。
 
-**重要边界：** DE440 推荐用于 1550–2650，但并不等于“任意年代都有 0.5 秒以内的严格误差保证”。本库采用经确认的 [分级精度政策](docs/accuracy.md)：**1600-01-01 TT 起正式文本到秒，更早到分钟**；DE440 与 DE441 在早期边界约 0.759 秒的差异及完整证据均公开在精度文档中。正式科学发布前请阅读 [docs/accuracy.md](docs/accuracy.md)。
+**重要边界：** DE440 推荐用于 1550–2650，但并不等于“任意年代都有 0.5 秒以内的严格误差保证”。本库采用经确认的 [分级精度政策](https://github.com/hamfreebird/calendarium-syzygiarum/blob/main/docs/accuracy.md)：**1600-01-01 TT 起正式文本到秒，更早到分钟**；DE440 与 DE441 在早期边界约 0.759 秒的差异及完整证据均公开在精度文档中。正式科学发布前请阅读 [docs/accuracy.md](https://github.com/hamfreebird/calendarium-syzygiarum/blob/main/docs/accuracy.md)。

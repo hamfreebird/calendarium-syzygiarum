@@ -5,6 +5,7 @@ from .astronomy import (
     DEFAULT_EPHEMERIS_SHA256,
     DEFAULT_EPHEMERIS_SIZE,
     DEFAULT_EPHEMERIS_URL,
+    DEFAULT_EPHEMERIS_URLS,
     EphemerisEngine,
     EphemerisInfo,
     default_cache_dir,
@@ -14,6 +15,7 @@ from .astronomy import (
 )
 from .calendar import REFERENCE_INSTANT, REFERENCE_TEXT, LunarCalendar
 from .errors import (
+    EphemerisDownloadError,
     EphemerisFormatError,
     EphemerisNotConfiguredError,
     EphemerisRangeError,
@@ -48,7 +50,9 @@ __all__ = [
     "DEFAULT_EPHEMERIS_SHA256",
     "DEFAULT_EPHEMERIS_SIZE",
     "DEFAULT_EPHEMERIS_URL",
+    "DEFAULT_EPHEMERIS_URLS",
     "EphemerisEngine",
+    "EphemerisDownloadError",
     "EphemerisFormatError",
     "EphemerisInfo",
     "EphemerisNotConfiguredError",

@@ -7,3 +7,10 @@ __pycache__/
 *.egg-info/
 build/
 dist/
+.pypi_token
+.pypi_token.*
+.env
+.env.*
+*.pypi_token
+pypi-token*
+pypi_token*

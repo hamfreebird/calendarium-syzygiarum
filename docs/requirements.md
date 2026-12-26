@@ -79,6 +79,6 @@
 - 直接发布正式 PyPI；上传前完成本地全套预检，不走 TestPyPI。
 - 首个公开版本为 `0.1.0`，GitHub 标签 `v0.1.0`。
 - DE440 不内嵌于 wheel/sdist（PyPI 单文件上限 100 MB）；首次使用自动下载，依次尝试 JPL SSD、JPL NAIF 和已校验公共镜像，始终校验固定大小与 SHA-256。
-- 后续使用 GitHub Actions + 仓库加密 secret `PYPI_API_TOKEN` 自动发布；由 GitHub Release 的 `published` 事件触发。
-- 创建 GitHub Release 并附加 wheel/sdist；本地 `.pypi_token` 保留并始终被 `.gitignore` 忽略。
+- 自动发布由 GitHub Release 的 `published` 事件触发。最初选择 GitHub Actions + 加密 secret `PYPI_API_TOKEN`；实测现有项目级 token 不能用于创建尚不存在的 PyPI 项目，用户随后改选 **PyPI Trusted Publishing**（首次发布前配置 pending publisher；GitHub OIDC，不保存长期 PyPI token，旧的 GitHub secret 删除）。
+- 创建 GitHub Release 并附加 wheel/sdist；本地 `.pypi_token` 保留并始终被 `.gitignore` 忽略（不再用于自动发布）。
 - 详细操作手册见 [RELEASING.md](../RELEASING.md)。

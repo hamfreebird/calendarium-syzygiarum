@@ -10,9 +10,9 @@
 | 版本 | 语义化版本；首个公开版本为 `0.1.0`；标签为 `v0.1.0` |
 | 版本号来源 | `src/syzygiarum/_version.py` 的 `__version__`；`pyproject.toml` 动态读取；`CITATION.cff` 与 `CHANGELOG.md` 同步更新并由检查脚本核对 |
 | 星历 | 不内嵌到 wheel/sdist；首次使用自动下载。依次尝试 JPL SSD、JPL NAIF、已校验公共镜像，统一做大小和 SHA-256 校验 |
-| 自动发布 | GitHub Release 的 `published` 事件触发 `publish.yml`；PyPI token 存在 GitHub 加密 secret `PYPI_API_TOKEN`，不写入仓库 |
+| 自动发布 | GitHub Release 的 `published` 事件触发 `publish.yml`；使用 PyPI **Trusted Publishing（GitHub OIDC）**，不保存长期 PyPI token |
 | GitHub 配套 | 发布成功后工作流为同一个 Release 附加 wheel 与 sdist |
-| 本地 token | `.pypi_token` 保留在仓库目录中，但必须始终被 `.gitignore` 忽略；不输出、不入库 |
+| 本地 token | 现有项目级 `.pypi_token` 仍保留在仓库目录并始终被 `.gitignore` 忽略；自动发布不使用它，可在项目建立后用于应急手动上传或撤销 |
 
 **不变量**
 
@@ -42,29 +42,38 @@ python -m pip install --upgrade build twine
 - 扫描 wheel/sdist 的每个成员；
 - 如果本地存在 `.pypi_token`，验证它确实被 `.gitignore` 忽略。
 
-### 2.3 写入 GitHub Actions 加密 secret
+### 2.3 配置 PyPI Trusted Publishing（pending publisher）
 
-在仓库根目录执行（通过标准输入传递，不在命令参数中写 token）：
+项目所有者登录 PyPI，打开 <https://pypi.org/manage/account/publishing/>，选择 **Add a new pending publisher**，填写与仓库工作流**逐字一致**的字段：
 
-```powershell
-(Get-Content -LiteralPath .pypi_token -Raw).Trim() |
-  gh secret set PYPI_API_TOKEN --repo hamfreebird/calendarium-syzygiarum
+| PyPI 字段 | 值 |
+|---|---|
+| PyPI Project Name | `calendarium-syzygiarum` |
+| Owner | `hamfreebird` |
+| Repository name | `calendarium-syzygiarum` |
+| Workflow name | `publish.yml` |
+| Environment name | `pypi` |
 
-# 只查看名称，不读取值
-gh secret list --repo hamfreebird/calendarium-syzygiarum
-```
+保存后，这个 pending publisher 将首次发布的 `publish.yml` 工作流绑定到项目名。发布成功后它会自动转为该项目的普通 Trusted Publisher，后续版本继续复用，不需要再次配置。
 
-`publish.yml` 中的引用是 `${{ secrets.PYPI_API_TOKEN }}`。GitHub Actions 会自动遮蔽日志中的 secret。
+这是首个版本在项目尚不存在时获得发布权限的途径。**项目级 API token 不能用于创建新项目**；本项目已选择不再使用 GitHub Actions secret `PYPI_API_TOKEN`。PyPI 上项目的 Publishing 页面若显示待配置，字段必须与上表完全一致，尤其 `pypi` environment 和 `publish.yml` 文件名不能省略。
 
 ### 2.4 检查 GitHub 权限与环境
 
-- 工作流声明了 `contents: write`（用于上传 Release 资产）。`PYPI_API_TOKEN` 是长期上传凭据，不使用 Trusted Publishing，也不启用仅支持 Trusted Publishing 的 PEP 740 证明。
-- 工作流使用 `pypi` environment。建议在 GitHub 仓库 Settings → Environments → `pypi` 中配置 Required reviewers，至少 1 人人工批准后再上传。它是额外闸门；不配置也能运行。
+- 工作流声明了 `contents: write`（用于上传 Release 资产）与 `id-token: write`。PyPI 上传使用 GitHub OIDC 短期身份和 Trusted Publishing；`pypa/gh-action-pypi-publish` 以 `attestations: true` 生成 PEP 740 证明。工作流中**不应出现 PyPI password 或 API token**。
+- 工作流使用名为 `pypi` 的 GitHub environment；名称必须与 PyPI pending publisher 的 Environment name 完全一致。建议在 GitHub 仓库 Settings → Environments → `pypi` 中配置 Required reviewers，至少 1 人人工批准后再上传。它是额外闸门；不配置也能运行。
 - 如果 GitHub 组织策略把 `GITHUB_TOKEN` 默认权限限制为只读，需允许该仓库工作流申请写入，或把 `contents` 写权限改由 GitHub App/管理员处理；不要为了绕过限制把 token 存到普通文件里。
 
-### 2.5 可选：首次发布后收紧 PyPI token
+### 2.5 删除不再使用的 GitHub secret
 
-发布首个版本后，建议在 PyPI 创建一个**仅限 `calendarium-syzygiarum` 项目、仅上传权限**的新 token，更新 GitHub secret，并撤销旧的宽权限 token。撤销或轮换后，用同样方式重新设置 secret。
+切换 Trusted Publishing 后，GitHub 仓库里的 `PYPI_API_TOKEN` 不再被任何工作流使用，应立即删除（只删除名称，不读取值）：
+
+```powershell
+gh secret delete PYPI_API_TOKEN --repo hamfreebird/calendarium-syzygiarum
+gh secret list --repo hamfreebird/calendarium-syzygiarum
+```
+
+本地 `.pypi_token` 按用户决定保留，仍被 `.gitignore` 忽略；自动流程不需要它。它是最初生成的项目级 token，在项目由 Trusted Publishing 创建后可用于应急手动上传，若不再需要可在 PyPI 撤销。
 
 ## 3. 常规发布步骤
 
@@ -163,7 +172,7 @@ gh run watch <run-id> --repo hamfreebird/calendarium-syzygiarum --exit-status
 2. 下载并校验 DE440，运行 Ruff 与 pytest；
 3. 在上传前运行 `release_check.py`：版本、标签、干净工作区、token 扫描、PyPI 版本未占用；
 4. `python -m build` 生成一个 wheel 和一个 sdist；`twine check` 与 `release_check.py` 检查包内容，确认没有星历或密钥被误打包；
-5. 用加密 secret `PYPI_API_TOKEN` 上传到 PyPI；
+5. 通过 GitHub OIDC / PyPI Trusted Publishing 上传到 PyPI，并生成 PEP 740 证明；
 6. `verify_pypi_release.py` 等待 PyPI 索引生效，确认 wheel/sdist 均在，再从 PyPI 强制安装同一版本并运行朔望历冒烟测试；
 7. 把同一个 wheel/sdist 附加到触发本次发布的 GitHub Release（`--clobber` 只更新资产，不改 PyPI）。
 
@@ -185,6 +194,7 @@ PyPI 项目页：<https://pypi.org/project/calendarium-syzygiarum/>。确认 REA
 ## 4. 失败、撤回与热修复
 
 - **上传前失败**（测试、构建、`twine check`、`release_check.py`）：修复代码/配置，提交并推送，删掉尚未发布到 PyPI 的 GitHub Release 后重新创建 Release/标签（或者重新使用新版本）；不要修改已发布标签所指向的提交。
+- **Trusted Publishing 身份被拒绝**：核对 PyPI 的 Trusted Publisher（首次发布时是 pending publisher）五项字段与 `publish.yml`、GitHub environment 完全一致：项目名、Owner、仓库名、`publish.yml`、`pypi`。如果修改了工作流文件名或 environment 名，必须同步修改 PyPI 配置。修复后可以重跑工作流；只要 PyPI 尚未收到任何文件，就不存在版本占用。
 - **工作流上传前发现版本已在 PyPI**：说明该版本已被占用；绝不覆盖或重传。提升版本号重新发布。
 - **上传部分成功**（例如 wheel 已到 PyPI、sdist 失败）：该版本号和 wheel 文件名已被占用，修复后提升 patch/预发布版本重新走全流程，不能依靠重跑同一版本补救。
 - **PyPI 已发布但 GitHub 资产附加失败**：不影响已发布的 PyPI 包。不要删除 PyPI 版本；手工补传即可：
@@ -194,7 +204,7 @@ PyPI 项目页：<https://pypi.org/project/calendarium-syzygiarum/>。确认 REA
   ```
 
 - **发布后发现严重问题**：在 PyPI 的 Manage → Releases 页面将该版本 **Yank**（或使用 PyPI 的 yank API）；在 GitHub Release 写明原因和替代版本；然后发布修复版本。不要删除文件或重用版本号；不要依赖删除来“撤回”已经被下载的包。
-- **secret 泄露或怀疑泄露**：立即在 PyPI 撤销 token → 生成新 token/改为 Trusted Publishing → `gh secret set PYPI_API_TOKEN` 更新 GitHub secret → 检查 Git 历史与构建物并写事故记录。不要在公开渠道贴出 token。
+- **凭据泄露或怀疑泄露**：自动发布不使用长期 PyPI token；如本地 `.pypi_token` 或任何手动 token 泄露，立即在 PyPI 撤销，并检查 Git 历史与构建物、写事故记录。GitHub OIDC 不需要保存静态 PyPI secret；如曾创建过不再使用的 GitHub secret，应立即删除。
 
 ## 5. 应急本地上传（仅在工作流不可用时）
 
@@ -222,7 +232,8 @@ gh release upload "vX.Y.Z" dist/* --repo hamfreebird/calendarium-syzygiarum --cl
 - [ ] 本地 `ruff`、`pytest`、`build`、`twine check`、`release_check.py --tag ... --dist-dir dist --check-pypi` 全部通过
 - [ ] 干净环境安装 wheel 的冒烟测试通过
 - [ ] 发布提交没有包含 `.pypi_token`、`.env` 或其他凭证
-- [ ] GitHub Actions secret `PYPI_API_TOKEN` 已设置且是最小权限 token（如可）
+- [ ] PyPI Trusted Publisher（首次发布为 pending publisher）与 `publish.yml`、`pypi` environment 完全匹配
+- [ ] 不再使用的 GitHub secret `PYPI_API_TOKEN` 已删除
 - [ ] GitHub Release 于预期提交创建，标签为 `vX.Y.Z`
 - [ ] `publish.yml` 绿色：PyPI 上传成功、PyPI 安装验证成功、Release 资产存在
 - [ ] `pip install calendarium-syzygiarum==X.Y.Z` 在干净环境成功

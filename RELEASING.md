@@ -58,7 +58,7 @@ gh secret list --repo hamfreebird/calendarium-syzygiarum
 
 ### 2.4 检查 GitHub 权限与环境
 
-- 工作流声明了 `contents: write`（用于上传 Release 资产）和 `id-token: write`（仅用于 PEP 740 证明）。
+- 工作流声明了 `contents: write`（用于上传 Release 资产）。`PYPI_API_TOKEN` 是长期上传凭据，不使用 Trusted Publishing，也不启用仅支持 Trusted Publishing 的 PEP 740 证明。
 - 工作流使用 `pypi` environment。建议在 GitHub 仓库 Settings → Environments → `pypi` 中配置 Required reviewers，至少 1 人人工批准后再上传。它是额外闸门；不配置也能运行。
 - 如果 GitHub 组织策略把 `GITHUB_TOKEN` 默认权限限制为只读，需允许该仓库工作流申请写入，或把 `contents` 写权限改由 GitHub App/管理员处理；不要为了绕过限制把 token 存到普通文件里。
 
@@ -163,7 +163,7 @@ gh run watch <run-id> --repo hamfreebird/calendarium-syzygiarum --exit-status
 2. 下载并校验 DE440，运行 Ruff 与 pytest；
 3. 在上传前运行 `release_check.py`：版本、标签、干净工作区、token 扫描、PyPI 版本未占用；
 4. `python -m build` 生成一个 wheel 和一个 sdist；`twine check` 与 `release_check.py` 检查包内容，确认没有星历或密钥被误打包；
-5. 用加密 secret `PYPI_API_TOKEN` 上传到 PyPI，并生成 GitHub OIDC PEP 740 证明；
+5. 用加密 secret `PYPI_API_TOKEN` 上传到 PyPI；
 6. `verify_pypi_release.py` 等待 PyPI 索引生效，确认 wheel/sdist 均在，再从 PyPI 强制安装同一版本并运行朔望历冒烟测试；
 7. 把同一个 wheel/sdist 附加到触发本次发布的 GitHub Release（`--clobber` 只更新资产，不改 PyPI）。
 
